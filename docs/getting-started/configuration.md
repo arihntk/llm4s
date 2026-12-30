@@ -1091,7 +1091,8 @@ OpenTelemetry tracing needs the `llm4s-observability-otel` module on the classpa
 |----------|----------|---------|-------------|
 | `llm4s.tracing.mode` | `TRACING_MODE` | `console` | Must be `opentelemetry` |
 | `llm4s.tracing.opentelemetry.serviceName` | `OTEL_SERVICE_NAME` | `llm4s-agent` | Service name for trace identification |
-| `llm4s.tracing.opentelemetry.endpoint` | `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://localhost:4317` | OpenTelemetry Collector endpoint |
+| `llm4s.tracing.opentelemetry.endpoint` | `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://localhost:4317` | OpenTelemetry Collector endpoint: a host and port for gRPC, the full traces URL for HTTP (`http://localhost:4318/v1/traces`) |
+| `llm4s.tracing.opentelemetry.protocol` | `OTEL_EXPORTER_OTLP_PROTOCOL` | `grpc` | `grpc`, or `http/protobuf` for OTLP over HTTP, for collectors and proxies that do not carry gRPC; any other value fails tracing setup |
 | `llm4s.tracing.opentelemetry.headers` | (none) | (empty) | Headers sent with every export |
 | `llm4s.tracing.opentelemetry.captureContent` | `OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT` | `false` | Record prompts and completions as `gen_ai.input.messages` / `gen_ai.output.messages`, registered credentials scrubbed |
 

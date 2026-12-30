@@ -5,13 +5,14 @@ import io.opentelemetry.api.common.AttributeKey
 import io.opentelemetry.api.common.Attributes
 import io.opentelemetry.api.trace.{ Span, SpanContext, SpanKind, StatusCode, TraceFlags, TraceState, Tracer }
 import io.opentelemetry.context.Context
+import io.opentelemetry.exporter.otlp.http.trace.OtlpHttpSpanExporter
 import io.opentelemetry.exporter.otlp.trace.OtlpGrpcSpanExporter
 import io.opentelemetry.sdk.OpenTelemetrySdk
 import io.opentelemetry.sdk.resources.Resource
 import io.opentelemetry.sdk.trace.{ IdGenerator, SdkTracerProvider, SpanProcessor }
 import io.opentelemetry.sdk.trace.`export`.{ BatchSpanProcessor, SimpleSpanProcessor, SpanExporter }
 import org.llm4s.error.UnknownError
-import org.llm4s.llmconnect.config.{ FileTracingConfig, OpenTelemetryConfig }
+import org.llm4s.llmconnect.config.{ FileTracingConfig, OpenTelemetryConfig, OtlpProtocol }
 import org.llm4s.llmconnect.model.{
   AssistantMessage,
   CompletionOptions,
@@ -30,7 +31,8 @@ import scala.jdk.CollectionConverters.*
 import scala.util.Try
 
 /**
- * Exports trace events as OpenTelemetry spans over OTLP/gRPC.
+ * Exports trace events as OpenTelemetry spans over OTLP: gRPC by default, or HTTP with a protobuf body when the
+ * config's `protocol` is `http/protobuf` (#4573).
  *
  * An event placed in a trace ([[TraceEvent.span]], design 4.58) becomes a span with exactly the placement's ids: its
  * trace and span id, its parent - which may be a remote parent, a span another process exported - its start time and,
@@ -60,18 +62,29 @@ class OpenTelemetryTracing private[trace] (
 ) extends Tracing
     with TraceScrubbing.ScrubsKnownSecrets {
 
-  def this(serviceName: String, endpoint: String, headers: Map[String, String], captureContent: Boolean = false) =
+  def this(
+    serviceName: String,
+    endpoint: String,
+    headers: Map[String, String],
+    captureContent: Boolean = false,
+    protocol: OtlpProtocol = OtlpProtocol.Default
+  ) =
     this(
       serviceName,
       _ => {
-        val spanExporterBuilder = OtlpGrpcSpanExporter
-          .builder()
-          .setEndpoint(endpoint)
-        headers.foreach { case (k, v) =>
-          spanExporterBuilder.addHeader(k, v)
+        // The two exporters share no builder type, so each is built with its own endpoint and headers.
+        val exporter: SpanExporter = protocol match {
+          case OtlpProtocol.Grpc =>
+            val builder = OtlpGrpcSpanExporter.builder().setEndpoint(endpoint)
+            headers.foreach { case (k, v) => builder.addHeader(k, v) }
+            builder.build()
+          case OtlpProtocol.HttpProtobuf =>
+            val builder = OtlpHttpSpanExporter.builder().setEndpoint(endpoint)
+            headers.foreach { case (k, v) => builder.addHeader(k, v) }
+            builder.build()
         }
         BatchSpanProcessor
-          .builder(spanExporterBuilder.build())
+          .builder(exporter)
           .setMaxExportBatchSize(512)
           .setScheduleDelay(5, TimeUnit.SECONDS)
           .build()
@@ -739,6 +752,7 @@ object OpenTelemetryTracing {
       serviceName = config.serviceName,
       endpoint = config.endpoint,
       headers = config.headers,
-      captureContent = config.captureContent
+      captureContent = config.captureContent,
+      protocol = config.protocol
     )
 }

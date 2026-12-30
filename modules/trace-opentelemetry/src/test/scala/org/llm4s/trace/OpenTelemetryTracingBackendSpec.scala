@@ -3,6 +3,7 @@ package org.llm4s.trace
 import io.opentelemetry.sdk.common.CompletableResultCode
 import io.opentelemetry.sdk.trace.`export`.SpanExporter
 import io.opentelemetry.sdk.trace.data.SpanData
+import org.llm4s.error.ConfigurationError
 import org.llm4s.types.ProviderModelTypes.ModelName
 import org.llm4s.llmconnect.config.{ OpenTelemetryConfig, TracingSettings }
 import org.llm4s.llmconnect.model.{ TokenUsage, ToolCallId, UsageSummary, UserMessage }
@@ -35,6 +36,30 @@ class OpenTelemetryTracingBackendSpec extends AnyWordSpec with Matchers with Eit
       )
       backends.failures shouldBe empty
       new OpenTelemetryTracingBackend().mode shouldBe OpenTelemetryConfig.Mode
+    }
+
+    "refuse a protocol it does not know, naming the key and the values it accepts (#4573)" in {
+      val refused = new OpenTelemetryTracingBackend().create(
+        TracingSettings(mode = settings.mode, extras = settings.extras + ("protocol" -> "http/json"))
+      )
+
+      val error = refused.left.value
+      error shouldBe a[ConfigurationError]
+      error.message should include("llm4s.tracing.opentelemetry.protocol")
+      error.message should include("\"http/json\"")
+      error.message should include("grpc, http/protobuf")
+    }
+
+    "build for http/protobuf, and for a block that names no protocol (#4573)" in {
+      val http = new OpenTelemetryTracingBackend().create(
+        TracingSettings(mode = settings.mode, extras = settings.extras + ("protocol" -> " HTTP/Protobuf "))
+      )
+      http.isRight shouldBe true
+      http.toOption.foreach(_.close())
+
+      val default = new OpenTelemetryTracingBackend().create(settings)
+      default.isRight shouldBe true
+      default.toOption.foreach(_.close())
     }
 
     "declare the otel alias itself, which core no longer knows" in {

@@ -1,7 +1,7 @@
 package org.llm4s.trace
 
-import org.llm4s.error.UnknownError
-import org.llm4s.llmconnect.config.{ OpenTelemetryConfig, TracingSettings }
+import org.llm4s.error.{ ConfigurationError, UnknownError }
+import org.llm4s.llmconnect.config.{ OpenTelemetryConfig, OtlpProtocol, TracingSettings }
 import org.llm4s.trace.spi.TracingBackend
 import org.llm4s.types.Result
 
@@ -30,9 +30,22 @@ final class OpenTelemetryTracingBackend extends TracingBackend:
    * reported as an error here, rather than as a tracer whose every call fails.
    * An unreachable collector is not such a failure: OTLP export is asynchronous,
    * so it surfaces only in the exporter's own logs.
+   *
+   * A `protocol` the module does not know is a [[ConfigurationError]] naming the key and the values it accepts, so a
+   * mistyped one fails the setup instead of exporting over gRPC as if nothing were wrong (#4573).
    */
   def create(settings: TracingSettings): Result[Tracing] =
-    val tracing = OpenTelemetryTracing.from(OpenTelemetryConfig.fromExtras(settings.extras))
-    tracing.initializationFailure match
-      case Some(error) => Left(UnknownError(s"OpenTelemetry tracing failed to initialise: $error", error))
-      case None        => Right(tracing)
+    val configured = settings.extras.get(OpenTelemetryConfig.PROTOCOL_KEY).map(_.trim).filter(_.nonEmpty)
+    configured match
+      case Some(value) if OtlpProtocol.parse(value).isEmpty =>
+        Left(
+          ConfigurationError(
+            s"""llm4s.tracing.opentelemetry.protocol is "$value"; accepted values are ${OtlpProtocol.Accepted}""",
+            Seq(s"llm4s.tracing.opentelemetry.${OpenTelemetryConfig.PROTOCOL_KEY}")
+          )
+        )
+      case _ =>
+        val tracing = OpenTelemetryTracing.from(OpenTelemetryConfig.fromExtras(settings.extras))
+        tracing.initializationFailure match
+          case Some(error) => Left(UnknownError(s"OpenTelemetry tracing failed to initialise: $error", error))
+          case None        => Right(tracing)

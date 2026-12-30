@@ -1,6 +1,6 @@
 package org.llm4s.config
 
-import org.llm4s.llmconnect.config.OpenTelemetryConfig
+import org.llm4s.llmconnect.config.{ OpenTelemetryConfig, OtlpProtocol }
 import org.llm4s.trace.TracingMode
 import org.scalatest.EitherValues
 import org.scalatest.matchers.should.Matchers
@@ -49,6 +49,26 @@ class OpenTelemetryTracingConfigSpec extends AnyWordSpec with Matchers with Eith
         "llm4s.tracing.opentelemetry.captureContent = true",
         Map("TRACING_MODE" -> "otel")
       ).captureContent shouldBe true
+    }
+
+    "default the protocol to grpc, and read the key whatever its case (#4573)" in {
+      otel("", Map("TRACING_MODE" -> "opentelemetry")).protocol shouldBe OtlpProtocol.Grpc
+      otel(
+        "llm4s.tracing.opentelemetry.protocol = \"grpc\"",
+        Map("TRACING_MODE" -> "otel")
+      ).protocol shouldBe OtlpProtocol.Grpc
+      otel(
+        "llm4s.tracing.opentelemetry.protocol = \"http/protobuf\"",
+        Map("TRACING_MODE" -> "otel")
+      ).protocol shouldBe OtlpProtocol.HttpProtobuf
+      otel(
+        "llm4s.tracing.opentelemetry.protocol = \" HTTP/Protobuf \"",
+        Map("TRACING_MODE" -> "otel")
+      ).protocol shouldBe OtlpProtocol.HttpProtobuf
+      otel(
+        "",
+        Map("TRACING_MODE" -> "opentelemetry", "OTEL_EXPORTER_OTLP_PROTOCOL" -> "http/protobuf")
+      ).protocol shouldBe OtlpProtocol.HttpProtobuf
     }
 
     "load the headers map from llm4s.tracing.opentelemetry.headers" in {
